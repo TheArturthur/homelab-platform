@@ -1,0 +1,10 @@
+services:
+  nursery:
+    image: ghcr.io/itsecholot/containernursery:latest
+    container_name: nursery
+    restart: always
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /srv/data/appdata/container-nursery/config:/usr/src/app/config
+    ports:
+      - 86:80

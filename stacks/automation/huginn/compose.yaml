@@ -1,0 +1,53 @@
+---
+name: huginn
+
+services:
+  db:
+    image: mysql:${HUGINN_DB_VERSION:-8.0}
+    container_name: huginn-db
+    hostname: huginn-db
+    restart: always
+    env_file:
+      - /srv/data/secrets/huginn/mysql.env
+    volumes:
+      - db-data:/var/lib/mysql
+    networks:
+      - huginn_network
+      - db_management
+
+  app:
+    image: ghcr.io/huginn/huginn-single-process
+    restart: always
+    ports:
+      - "3008:3000"
+    env_file:
+      - /srv/data/secrets/huginn/mysql.env
+      - /srv/data/secrets/huginn/app.env
+    depends_on:
+      - db
+    networks:
+      - huginn_network
+
+  threaded:
+    image: ghcr.io/huginn/huginn-single-process
+    command: /scripts/init bin/threaded.rb
+    restart: always
+    env_file:
+      - /srv/data/secrets/huginn/mysql.env
+      - /srv/data/secrets/huginn/app.env
+    depends_on:
+      - db
+      - app
+    networks:
+      - huginn_network
+
+networks:
+  huginn_network:
+    driver: bridge
+    name: huginn-net
+  db_management:
+    external: true
+
+# DB data migrated from bind mount to named volume on 2026-11-12 (original kept at /srv/data/appdata/huginn/db/data)
+volumes:
+  db-data:

@@ -1,0 +1,9 @@
+[Unit]
+Description=Probe whether Ollama is running on the GPU
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ollama-gpu-probe.sh
+StateDirectory=ollama-gpu-probe
+Nice=10

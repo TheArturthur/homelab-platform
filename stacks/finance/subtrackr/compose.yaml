@@ -1,0 +1,24 @@
+---
+name: subtrackr
+
+services:
+  app:
+    image: ghcr.io/bscott/subtrackr:${SUBTRACKR_APP_VERSION:-0.6.3}
+    container_name: subtrackr-app
+    environment:
+      - PUID=${PUID}
+      - PGID=1000
+      - TZ=${TZ}
+      - GIN_MODE=release
+      - DATABASE_PATH=/app/data/subtrackr.db
+    volumes:
+      - /srv/data/appdata/subtrackr/app/data:/app/data
+    env_file:
+      - /srv/data/secrets/subtrackr/app.env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/"] # pgrep is not in the image
+      interval: 1m # How often to perform the check
+      timeout: 10s # Time to wait for the check to succeed
+      retries: 3 # Number of retries before marking as unhealthy
+      start_period: 30s # Time to wait before starting health checks
+    restart: always

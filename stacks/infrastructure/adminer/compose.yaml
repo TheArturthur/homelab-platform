@@ -1,0 +1,36 @@
+---
+services:
+  adminer:
+    image: adminer:${ADMINER_VERSION:-latest}
+    container_name: adminer
+    restart: always
+    ports:
+      - 8091:8080
+    networks:
+      - db_management
+    depends_on:
+      - db
+    volumes:
+      - /srv/data/appdata/adminer/plugins:/var/www/html/plugins-enabled/
+    environment:
+      - TZ=${TZ:-UTC}
+      - ADMINER_SERVERS={
+          ${ADMINER_SERVERS}
+        }
+  db:
+    image: mysql:${ADMINER_DB_VERSION:-5.6}
+    container_name: adminer_db
+    hostname: db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: $MYSQL_ROOT_PASSWORD
+    volumes:
+      - db-data:/var/lib/mysql
+
+networks:
+  db_management:
+    external: true
+
+# DB data migrated from anonymous volume 7f1830c141d9 to named volume on 2026-11-12 (old anonymous volume kept)
+volumes:
+  db-data:

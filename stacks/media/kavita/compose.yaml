@@ -1,0 +1,20 @@
+services:
+  kavita:
+    image: lscr.io/linuxserver/kavita:${KAVITA_VERSION:-latest}
+    container_name: kavita
+    environment:
+      PUID: 1000
+      PGID: 100
+      TZ: UTC
+    volumes:
+      - /srv/data/appdata/kavita/config:/config
+      - /mnt/media/Books:/data
+    ports:
+      - 5000:5000
+    restart: always
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Kavita
+      - homepage.icon=kavita.svg
+      - homepage.href=https://kavita.example.com
+networks: {}

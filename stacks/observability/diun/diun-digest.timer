@@ -1,0 +1,9 @@
+[Unit]
+Description=Diun: weekly digest (Saturday 09:30, after the 08:00 scan)
+
+[Timer]
+OnCalendar=Sat *-*-* 09:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,24 @@
+---
+# Grocy: fridge, freezer and pantry stock. Recipes and meal plan live in Mealie.
+services:
+  grocy:
+    image: lscr.io/linuxserver/grocy:${GROCY_VERSION:-v4.7.1-ls350}
+    container_name: grocy
+    ports:
+      - "9283:80"
+    deploy:
+      resources:
+        limits:
+          memory: 300M
+    volumes:
+      - /srv/data/appdata/grocy/:/config/
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: UTC
+    restart: always
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Grocy
+      - homepage.icon=grocy.svg
+      - homepage.href=http://homeserver:9283

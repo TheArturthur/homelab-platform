@@ -1,0 +1,31 @@
+---
+
+services:
+  kopia:
+    image: kopia/kopia:latest
+    container_name: kopia
+    restart: always
+    ports:
+      - 82:80
+    command:
+      - server
+      - start
+      - --disable-csrf-token-checks
+      - --insecure
+      - --address=0.0.0.0:80
+      - --server-username=admin
+      - --server-password=${KOPIA_SERVER_PASSWORD}
+      - --password=${KOPIA_PASSWORD}
+    volumes:
+      - /srv/data/appdata/kopia/config:/app/config
+      - ./docker.sh:/docker.sh:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /srv/data/appdata:/opt/appdata:ro
+      - /mnt/backup:/opt/backup
+      - /var/lib:/opt/lib:ro
+      - /etc:/opt/etc:ro
+      - /usr/share:/opt/share:ro
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Kopia
+      - homepage.icon=kopia.svg

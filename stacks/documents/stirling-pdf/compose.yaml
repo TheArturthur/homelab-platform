@@ -1,0 +1,17 @@
+---
+services:
+  stirling-pdf:
+    image: docker.stirlingpdf.com/stirlingtools/stirling-pdf:latest
+    container_name: stirling_pdf
+    restart: always
+    ports:
+      - '8087:8080'
+    volumes:
+      - /srv/data/appdata/stirling-pdf/trainingData:/usr/share/tessdata # Required for extra OCR languages
+      - /srv/data/appdata/stirling-pdf/extraConfigs:/configs
+      - /srv/data/appdata/stirling-pdf/customFiles:/customFiles/
+      - /srv/data/appdata/stirling-pdf/logs:/logs/
+      - /srv/data/appdata/stirling-pdf/pipeline:/pipeline/
+    environment:
+      DOCKER_ENABLE_SECURITY: true
+      LANGS: es_ES

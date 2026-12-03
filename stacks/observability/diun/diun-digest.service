@@ -1,0 +1,8 @@
+[Unit]
+Description=Diun: weekly digest of images with a new release (ntfy)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/data/appdata/diun/app/config/digest.env
+ExecStart=/usr/local/bin/bun /srv/stacks/observability/diun/digest.ts

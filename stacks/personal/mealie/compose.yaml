@@ -1,0 +1,29 @@
+---
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:${MEALIE_VERSION:-v3.19.2}
+    container_name: mealie
+    ports:
+        - "9925:9000" 
+    deploy:
+      resources:
+        limits:
+          memory: 1000M 
+    volumes:
+      - /srv/data/appdata/mealie/:/app/data/
+    environment:
+    # Set Backend ENV Variables Here
+      ALLOW_SIGNUP: true
+      PUID: 1000
+      PGID: 1000
+      TZ: UTC
+      MAX_WORKERS: 1
+      WEB_CONCURRENCY: 1
+      BASE_URL: https://comidas.example.com
+    restart: always
+    command: "newrelic-admin run-program "
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Mealie
+      - homepage.icon=mealie.svg
+      - homepage.href=https://comidas.example.com

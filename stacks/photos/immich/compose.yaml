@@ -1,0 +1,107 @@
+---
+name: immich
+
+services:
+  server:
+    container_name: immich_server
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    extends:
+      file: hwaccel.transcoding.yml
+      service: nvenc # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
+    volumes:
+      - ${UPLOAD_LOCATION}:/usr/src/app/upload
+      - /etc/localtime:/etc/localtime:ro
+      - /mnt/nas/photo-import:/mnt/photo-import
+    env_file:
+      - /srv/data/secrets/immich/immich.env
+    networks:
+      - immich-network
+    ports:
+      - '2283:2283'
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: always
+    healthcheck:
+      disable: false
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Immich
+      - homepage.icon=immich.png
+
+  ml:
+    container_name: immich_machine_learning
+    # For hardware acceleration, add one of -[armnn, cuda, openvino] to the image tag.
+    # Example tag: ${IMMICH_VERSION:-release}-cuda
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_ML_VERSION:-v3.2.4-cuda}
+    mem_limit: 6g
+    runtime: nvidia
+    devices:
+      - /dev/nvidia0:/dev/nvidia0
+      - /dev/nvidiactl:/dev/nvidiactl
+      - /dev/nvidia-modeset:/dev/nvidia-modeset
+      - /dev/nvidia-uvm:/dev/nvidia-uvm
+      - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
+    volumes:
+      - model-cache:/cache
+    env_file:
+      - /srv/data/secrets/immich/immich.env
+    restart: always
+    networks:
+      - immich-network
+    healthcheck:
+      disable: false
+    depends_on:
+      server:
+        condition: service_healthy
+
+  redis:
+    container_name: immich_redis
+    image: redis:${IMMICH_REDIS_VERSION:-6.2-alpine@sha256:148bb5411c184abd288d9aaed139c98123eeb8824c5d3fce03cf721db58066d8}
+    networks:
+      - immich-network
+    healthcheck:
+      test: redis-cli ping || exit 1
+    restart: always
+
+  db:
+    container_name: immich_postgres
+    hostname: database
+    image: ghcr.io/immich-app/postgres:${IMMICH_DB_VERSION:-14-vectorchord0.4.3-pgvectors0.2.0}
+    env_file:
+      - /srv/data/secrets/immich/db.env
+    networks:
+      - db_management
+      - immich-network
+    volumes:
+      - immich_db:/var/lib/postgresql/data
+    shm_size: 128mb
+    restart: always
+
+  face-to-album:
+    container_name: immich_fta
+    image: rbrucker/immich-face-to-album:${IMMICH_FACE_TO_ALBUM_VERSION:-latest}
+    networks:
+      - immich-network
+    restart: always
+    command: |
+      --key ${IMMICH_API_KEY}
+      --server http://server:2283 
+      --face ${IMMICH_FACE_ID}
+      --album ${IMMICH_ALBUM_ID}
+      --run-every-seconds 600
+    depends_on:
+      server:
+        condition: service_healthy
+
+volumes:
+  model-cache:
+  immich_db:
+
+networks:
+  immich-network:
+    name: immich-network
+  db_management:
+    external: true

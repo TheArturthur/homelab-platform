@@ -1,0 +1,35 @@
+---
+services:
+  dvinyl-app:
+    image: ghcr.io/kyonew/dvinyl:latest
+    container_name: dvinyl_app
+    restart: unless-stopped
+    ports:
+      - "3099:3099"
+    volumes:
+      - /srv/data/appdata/dvinyl/app/public/uploads:/app/public/uploads
+    env_file:
+      - .env
+    depends_on:
+      - mongodb
+    networks:
+      - dvinyl
+
+  mongodb:
+    image: mongo:${DVINYL_MONGODB_VERSION:-8.2} # pinned: data FCV=8.2, mongo:latest (9.x) refuses to start
+    container_name: dvinyl_db
+    restart: unless-stopped
+    volumes:
+      - db-data:/data/db
+    networks:
+      - dvinyl
+      - db_management
+
+networks:
+  dvinyl:
+  db_management:
+    external: true
+
+# DB data migrated from bind mount to named volume on 2026-11-12 (original kept at /srv/data/appdata/dvinyl/db/mongo_data)
+volumes:
+  db-data:

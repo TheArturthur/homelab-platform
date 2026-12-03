@@ -1,0 +1,15 @@
+---
+name: lowcoder
+services:
+  app:
+    image: lowcoderorg/lowcoder-ce:${LOWCODER_APP_VERSION:-latest}
+    container_name: lowcoder
+    ports:
+      - 3002:3000
+      - 3443:3443
+    env_file:
+      - .env
+    volumes:
+      - /srv/data/appdata/lowcoder/stacks:/lowcoder-stacks
+      - /srv/data/appdata/lowcoder/assets:/lowcoder/assets
+    restart: always

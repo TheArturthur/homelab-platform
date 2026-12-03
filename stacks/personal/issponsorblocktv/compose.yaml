@@ -1,0 +1,8 @@
+services:
+    iSponsorBlockTV:
+        image: ghcr.io/dmunozv04/isponsorblocktv:${ISSPONSORBLOCKTV_ISPONSORBLOCKTV_VERSION:-latest}
+        container_name: iSponsorBlockTV
+        restart: always
+        network_mode: host
+        volumes:
+        - /srv/data/appdata/isponsorblocktv/data:/app/data

@@ -1,0 +1,74 @@
+---
+name: romm
+
+volumes:
+  romm_redis_data:
+  db-data: # DB data migrated from bind mount to named volume on 2026-11-12 (original kept at /srv/data/appdata/romm/db/mysql)
+
+networks:
+  romm_net:
+    name: romm_net
+  db_management:
+    external: true
+
+services:
+  app:
+    image: rommapp/romm:${ROMM_APP_VERSION:-5.2.0}
+    container_name: romm-app
+    profiles: [disabled]
+    restart: always
+    environment:
+      - DB_HOST=romm-db
+      - DB_NAME=romm
+      - DB_USER=${DB_USER}
+      - DB_PASSWD=${DB_PASSWD}
+      - ROMM_AUTH_SECRET_KEY=${ROMM_AUTH_SECRET_KEY}
+      - SCREENSCRAPER_USER=${SCREENSCRAPER_USER}
+      - SCREENSCRAPER_PASSWORD=${SCREENSCRAPER_PASSWORD}
+      - RETROACHIEVEMENTS_API_KEY=${RETROACHIEVEMENTS_API_KEY}
+      - STEAMGRIDDB_API_KEY=${STEAMGRIDDB_API_KEY}
+      - HASHEOUS_API_ENABLED=true
+      - IGDB_CLIENT_ID=${IGDB_CLIENT_ID}
+      - IGDB_CLIENT_SECRET=${IGDB_CLIENT_SECRET}
+      #- MOBYGAMES_API_KEY=
+      - FLASHPOINT_API_ENABLED=true
+      - LAUNCHBOX_API_ENABLED=true
+      - ENABLE_SCHEDULED_UPDATE_LAUNCHBOX_METADATA=true
+    volumes:
+      - /srv/data/appdata/romm/app/resources:/romm/resources
+      - romm_redis_data:/redis-data
+      - /mnt/media/Games:/romm/library
+      - /srv/data/appdata/romm/app/assets:/romm/assets
+      - /srv/data/appdata/romm/config:/romm/config
+    ports:
+      - 85:8080
+    networks:
+      - romm_net
+    depends_on:
+      db:
+        condition: service_healthy
+        restart: true
+
+  db:
+    image: mariadb:${ROMM_DB_VERSION:-latest}
+    container_name: romm-db
+    profiles: [disabled]
+    restart: always
+    environment:
+      - MARIADB_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD}
+      - MARIADB_DATABASE=romm
+      - MARIADB_USER=${MARIADB_USER}
+      - MARIADB_PASSWORD=${MARIADB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    networks:
+      - romm_net
+      - db_management
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      start_period: 30s
+      start_interval: 10s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+

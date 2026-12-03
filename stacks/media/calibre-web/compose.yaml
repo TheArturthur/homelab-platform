@@ -1,0 +1,72 @@
+services:
+  calibre-web-spa:
+    profiles:
+      - disabled
+    image: crocodilestick/calibre-web-automated:${CALIBRE_WEB_ENG_VERSION:-latest}
+    container_name: calibre-web-spa
+    environment:
+      PUID: 1000
+      PGID: 100
+      TZ: UTC
+    volumes:
+      - /srv/data/appdata/calibre-web/spa/config:/config
+      - /mnt/media/Books/spa:/calibre-library
+      - ./mail-oauth.json:/gmail.json
+    ports:
+      - 8184:8083
+    restart: always
+    depends_on:
+      - calibre-server
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Calibre SPA
+      - homepage.icon=calibre.svg
+      - homepage.href=https://calibre-spa.example.com
+  calibre-web-eng:
+    profiles:
+      - disabled
+    image: crocodilestick/calibre-web-automated:${CALIBRE_WEB_ENG_VERSION:-latest}
+    container_name: calibre-web-eng
+    environment:
+      PUID: 1000
+      PGID: 100
+      TZ: UTC
+    volumes:
+      - /srv/data/appdata/calibre-web/eng/config:/config
+      - /mnt/media/Books/eng:/calibre-library
+      - ./mail-oauth.json:/gmail.json
+    ports:
+      - 8183:8083
+    restart: always
+    depends_on:
+      - calibre-server
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Calibre ENG
+      - homepage.icon=calibre.svg
+      - homepage.href=https://calibre-eng.example.com
+  calibre-server:
+    profiles:
+      - disabled
+    image: lscr.io/linuxserver/calibre:${CALIBRE_WEB_CALIBRE_SERVER_VERSION:-latest}
+    container_name: calibre
+    environment:
+      PUID: 1000
+      PGID: 100
+      TZ: UTC
+      DOCKER_MODS: linuxserver/mods:universal-package-install
+      INSTALL_PACKAGES: libfuse2|git|gdb
+    volumes:
+      - /srv/data/appdata/calibre:/config
+      - /mnt/media/Books:/books
+    ports:
+      - 8088:8080
+      - 8181:8181
+      - 8081:8081
+    restart: always
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Calibre
+      - homepage.icon=calibre.svg
+      - homepage.href=http://homeserver:8010
+networks: {}

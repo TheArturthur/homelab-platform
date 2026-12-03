@@ -1,0 +1,14 @@
+---
+services:
+  audiobookrequest:
+    profiles:
+      - disabled
+    image: markbeep/audiobookrequest:1
+    container_name: abr
+    ports:
+      - 8000:8000
+    restart: always
+    volumes:
+      - /srv/data/appdata/audiobookrequest/config:/config
+    extra_hosts:
+      - "homeserver:host-gateway"

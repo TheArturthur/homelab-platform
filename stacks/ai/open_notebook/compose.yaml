@@ -1,0 +1,41 @@
+services:
+  surrealdb:
+    image: surrealdb/surrealdb:v2
+    container_name: openntbk_db
+    command: start --user root --pass ${SURREAL_PASSWORD} --bind 0.0.0.0:8000 rocksdb:/mydata/mydatabase.db
+    ports:
+      - "8001:8000"
+    volumes:
+      - surrealdb_data:/mydata
+    restart: unless-stopped
+
+  open_notebook:
+    profiles:
+      - disabled
+    image: lfnovo/open_notebook:v1-latest-single
+    container_name: openntbk
+    pull_policy: always
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8502:8502" # Web UI (React frontend)
+      - "5555:5055" # API (required!)
+    environment:
+      # NO API KEYS NEEDED - Using Ollama (free, local)
+      - OLLAMA_API_BASE=http://host.docker.internal:11435
+      - ELEVENLABS_API_KEY=${ELEVENLABS_API_KEY}
+      # Database (required)
+      - SURREAL_URL=ws://surrealdb:8001/rpc
+      - SURREAL_USER=root
+      - SURREAL_PASSWORD=${SURREAL_PASSWORD}
+      - SURREAL_NAMESPACE=open_notebook
+      - SURREAL_DATABASE=open_notebook
+    volumes:
+      - /docker/appdata/open_notebook/data:/app/data
+      - /docker/appdata/open_notebook/db:/mydata
+    depends_on:
+      - surrealdb
+    restart: unless-stopped
+
+volumes:
+  surrealdb_data:

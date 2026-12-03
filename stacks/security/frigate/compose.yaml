@@ -1,0 +1,38 @@
+---
+name: frigate
+
+services:
+  frigate:
+    container_name: frigate
+    restart: always
+    stop_grace_period: 30s # allow enough time to shut down the various services
+    image: ghcr.io/blakeblackshear/frigate:${FRIGATE_VERSION:-stable}
+    # FRIGATE_RTSP_PASSWORD: config.yaml uses it as {FRIGATE_RTSP_PASSWORD} in the rtsp URLs.
+    env_file: .env
+    shm_size: "512mb" # update for your cameras based on calculation above
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128 # For intel hwaccel, needs to be updated for your hardware
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /srv/data/appdata/frigate/config:/config
+      - /mnt/media/surveillance:/media/frigate
+      - type: tmpfs # Optional: 1GB of memory, reduces SSD/SD Card wear
+        target: /tmp/cache
+        tmpfs:
+          size: 1000000000
+    ports:
+      - "8971:8971"
+      - "8554:8554" # RTSP feeds
+      - "8555:8555/tcp" # WebRTC over tcp
+      - "8555:8555/udp" # WebRTC over udp
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "camera-1:192.0.2.61"
+      - "camera-2:192.0.2.62"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all # number of GPUs
+              capabilities: [gpu]

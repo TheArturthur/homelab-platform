@@ -1,0 +1,20 @@
+---
+services:
+  rackpeek:
+    profiles:
+      - disabled
+    image: aptacode/rackpeek:v2.0.0
+    container_name: rackpeek
+    user: "1000:1000"
+    ports:
+      - "8085:8080"
+    volumes:
+      - /srv/data/appdata/rackpeek/config:/app/config
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+

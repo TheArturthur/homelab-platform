@@ -1,0 +1,48 @@
+---
+# Local speech-to-text (whisper.cpp) for voice notes sent to a chat bot.
+# Listens on 127.0.0.1 only: the bot runs on the same host.
+# GPU: large-v3-turbo takes ~0.5 s per 30 s of audio (56 s on CPU). It pins ~600 MB of VRAM and
+# coexists with the 7B Ollama model in 8 GB (measured).
+name: whisper
+
+services:
+  whisper:
+    container_name: whisper
+    # v1.9.5 with CUDA, pinned by commit (the main-* tags change daily).
+    image: ghcr.io/ggml-org/whisper.cpp:${WHISPER_VERSION:-main-cuda-d1be6fde11ac6e0407606b4e42fe72d34add8037}
+    restart: always
+    entrypoint: ["/app/build/bin/whisper-server"]
+    command:
+      - --model
+      - /models/${WHISPER_MODEL:-ggml-large-v3-turbo-q5_0.bin}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --language
+      - es
+      - --threads
+      - "4"
+      - --convert   # ffmpeg inside the container: accepts ogg/opus voice notes as-is
+      # Without VAD, silent audio comes out as "Thank you." (a typical whisper hallucination).
+      - --vad
+      - --vad-model
+      - /models/ggml-silero-v5.1.2.bin
+    ports:
+      - 127.0.0.1:8178:8080
+    volumes:
+      - /srv/data/appdata/whisper/models:/models:ro
+    tmpfs:
+      - /tmp
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

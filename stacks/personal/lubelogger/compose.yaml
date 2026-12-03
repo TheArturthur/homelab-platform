@@ -1,0 +1,24 @@
+---
+name: lubelogger
+
+services:
+  app:
+    profiles:
+      - disabled
+    image: ${IMAGE_URL?required}:${IMAGE_VERSION:-latest} # Image to be used
+    container_name: lubelogger-app
+    build: .
+    env_file:
+      - .env
+    ports:
+      - "8079:8080"
+    volumes:
+      - /srv/data/appdata/lubelogger/data:/App/data
+      - /srv/data/appdata/lubelogger/keys:/root/.aspnet/DataProtection-Keys
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET / HTTP/1.0\\r\\n\\r\\n\" >&3 && head -1 <&3 | grep -q \" 200 \"'"] # no pgrep/curl in the image
+      interval: 1m # How often to perform the check
+      timeout: 10s # Time to wait for the check to succeed
+      retries: 3 # Number of retries before marking as unhealthy
+      start_period: 30s # Time to wait before starting health checks
+    restart: always

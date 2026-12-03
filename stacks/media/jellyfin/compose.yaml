@@ -1,0 +1,166 @@
+---
+name: jellyfin
+
+networks:
+  media-services:
+    external: true
+    name: media-services
+  db_management:
+    external: true
+    name: db_management
+
+services:
+  jellystat:
+    profiles:
+      - disabled
+    container_name: jellystat
+    environment:
+      POSTGRES_IP: jellystat-db
+      POSTGRES_PORT: 5432
+      JWT_SECRET: ${JWT_SECRET}
+      POSTGRES_DB: jfstat
+      POSTGRES_USER: jellystat
+      POSTGRES_PASSWORD: ${JELLYSTAT_DB_PASSWORD}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    hostname: jellyfin-server
+    image: cyfershepard/jellystat:${JELLYFIN_JELLYSTAT_VERSION:-latest}
+    networks:
+      - media-services
+    ports:
+      - 2999:3000
+    restart: always
+    volumes:
+      - /srv/data/appdata/jellystat/backup:/app/backend/backup-data
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=JellyStat
+      - homepage.icon=jellystat.svg
+      - homepage.href=http://homeserver:3000
+
+  jellystat-db:
+    profiles:
+      - disabled
+    container_name: jellystat-db
+    environment:
+      POSTGRES_DB: jfstat
+      POSTGRES_USER: jellystat
+      POSTGRES_PASSWORD: ${JELLYSTAT_DB_PASSWORD}
+    hostname: jellystat-db
+    image: postgres:${JELLYFIN_JELLYSTAT_DB_VERSION:-15.2}
+    networks:
+      - media-services
+      - db_management
+    restart: always
+    volumes:
+      - jellystat-db-data:/var/lib/postgresql/data
+
+  seerr:
+    container_name: seerr
+    image: ghcr.io/seerr-team/seerr:${JELLYFIN_SEERR_VERSION:-v3.5.1}
+    init: true
+    hostname: seerr
+    extra_hosts:
+      - homeserver:host-gateway
+    networks:
+      - media-services
+    ports:
+      - 5055:5055
+    restart: always
+    volumes:
+      - /srv/data/appdata/seerr/config:/app/config
+    environment:
+      LOG_LEVEL: info
+      TZ: UTC
+      PORT: 5055
+    healthcheck:
+      test: wget --no-verbose -tries=1 --spider http://localhost:5055/api/v1/status
+        || exit 1
+      start_period: 20s
+      timeout: 3s
+      interval: 15s
+      retries: 3
+
+  reclaimerr:
+    profiles:
+      - disabled
+    container_name: reclaimerr
+    image: ghcr.io/jessielw/reclaimerr:latest
+    restart: always
+    env_file: .reclaimerr.env
+    volumes:
+      - /srv/data/appdata/jellyfin/reclaimerr/data:/app/data
+      - /mnt/media:/media
+    ports:
+      - 8000:8000
+
+  maintainerr:
+    container_name: maintainerr
+    image: ${MAINTAINERR_IMAGE}:${MAINTAINERR_VERSION}
+    user: 1000:1000 # owner of the data dir; 1026 could not stage the UI (2026-11-18)
+    network_mode: host # jellyfin runs natively; host firewall drops bridge -> host. Listens on 6246
+    volumes:
+      - /srv/data/appdata/jellyfin/maintainerr/data:/opt/data
+    environment:
+      TZ: UTC
+    restart: always
+
+  jellyglance-db:
+    image: postgres:${JELLYFIN_JELLYGLANCE_DB_VERSION:-16-alpine}
+    container_name: jellyglance-db
+    restart: always
+    shm_size: 1gb
+    env_file:
+      - .jellyglance.env
+    networks:
+      - media-services
+      - db_management
+    volumes:
+      - jellyglance-db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready
+        - --dbname=jellyglance --username=postgres
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  jellyglance:
+    image: ${JELLYGLANCE_IMAGE}:${JELLYGLANCE_VERSION}
+    container_name: jellyglance
+    restart: always
+    extra_hosts:
+      - homeserver:host-gateway
+    depends_on:
+      jellyglance-db:
+        condition: service_healthy
+    ports:
+      - 3007:3000
+    env_file:
+      - .jellyglance.env
+    volumes:
+      - /srv/data/appdata/jellyfin/jellyglance/app/config:/app/config
+      - /srv/data/appdata/jellyfin/jellyglance/app/backups:/app/backups
+    networks:
+      - media-services
+
+  omniarr:
+    image: wonderalice/omniarr:${JELLYFIN_OMNIARR_VERSION:-1.2.4}
+    container_name: omniarr
+    profiles:
+      - disabled
+    extra_hosts:
+      - "homeserver:host-gateway"
+    restart: always
+    ports:
+      - "8785:8785"
+    environment:
+      PORT: "8785"
+      OMNIARR_DATA_DIR: /app/data
+    volumes:
+      - /srv/data/appdata/jellyfin/omniarr/data:/app/data
+
+volumes:
+  jellyglance-db:
+  jellystat-db-data: # DB data migrated from bind mount to named volume on 2026-11-12 (original kept at /appdata/jellystat/db/data)

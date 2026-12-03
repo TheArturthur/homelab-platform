@@ -1,0 +1,403 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+# Homelab SSO as code: groups, users imported from Jellyfin / Audiobookshelf, a login flow
+# with just-in-time (JIT) password migration, and OIDC providers for Cloudflare Access,
+# Audiobookshelf and Jellyfin.
+version: 1
+metadata:
+  name: homelab-sso
+  labels:
+    blueprints.goauthentik.io/instantiate: "true"
+entries:
+  # ── Groups ────────────────────────────────────────────────────────────
+  - model: authentik_core.group
+    id: group-admins
+    identifiers: { name: admins }
+  - model: authentik_core.group
+    id: group-family
+    identifiers: { name: family }
+
+  # ── Users (no password: it is set at first login through JIT migration) ───
+  # attributes.jellyfin_username / abs_username = the account name in each service.
+  - model: authentik_core.user
+    state: created
+    identifiers: { username: admin }
+    attrs:
+      name: Admin
+      email: admin@example.com
+      type: internal
+      groups:
+        - !KeyOf group-admins
+        - !Find [authentik_core.group, [name, "authentik Admins"]]
+      attributes: { jellyfin_username: admin, abs_username: admin }
+  - model: authentik_core.user
+    state: created
+    identifiers: { username: user1 }
+    attrs: { name: User One, type: internal, groups: [!KeyOf group-family], attributes: { jellyfin_username: user1, abs_username: user1 } }
+  - model: authentik_core.user
+    state: created
+    identifiers: { username: user2 }
+    attrs: { name: User Two, type: internal, groups: [!KeyOf group-family], attributes: { jellyfin_username: user2 } }
+  - model: authentik_core.user
+    state: created
+    identifiers: { username: user3 }
+    attrs: { name: User Three, type: internal, groups: [!KeyOf group-family], attributes: { abs_username: user3 } }
+
+  # ── JIT password migration ────────────────────────────────────────────
+  - model: authentik_policies_expression.expressionpolicy
+    id: policy-no-password
+    identifiers: { name: homelab-user-no-password }
+    attrs:
+      expression: |
+        user = request.context.get("pending_user")
+        return bool(user) and not user.has_usable_password()
+  - model: authentik_policies_expression.expressionpolicy
+    id: policy-not-migrated
+    identifiers: { name: homelab-not-migrated-in-this-login }
+    attrs:
+      expression: |
+        return not request.context.get("prompt_data", {}).get("jit_password")
+  - model: authentik_policies_expression.expressionpolicy
+    id: policy-jit
+    identifiers: { name: homelab-jit-password-jellyfin-abs }
+    attrs:
+      expression: |
+        # Validate the password against Jellyfin and, if that fails, against ABS.
+        # If one accepts it, store it in authentik: the user reconfigures nothing.
+        user = request.user  # during prompt validation the pending user arrives here
+        pw = request.context.get("prompt_data", {}).get("jit_password")
+        if not user or not pw or user.has_usable_password():
+            return False
+        attrs = user.attributes or {}
+        source = None
+        jf = attrs.get("jellyfin_username")
+        if jf:
+            try:
+                r = requests.post(
+                    "http://192.0.2.10:8096/Users/AuthenticateByName",
+                    json={"Username": jf, "Pw": pw},
+                    headers={"Authorization": 'MediaBrowser Client="authentik", Device="authentik", DeviceId="authentik-jit", Version="1.0"'},
+                    timeout=8,
+                )
+                if r.status_code == 200:
+                    source = "jellyfin"
+            except Exception as e:
+                ak_logger.warning("jit: jellyfin not responding", error=str(e))
+        ab = attrs.get("abs_username")
+        if not source and ab:
+            try:
+                r = requests.post("http://192.0.2.10:13378/login", json={"username": ab, "password": pw}, timeout=8)
+                if r.status_code == 200:
+                    source = "audiobookshelf"
+            except Exception as e:
+                ak_logger.warning("jit: audiobookshelf not responding", error=str(e))
+        if not source:
+            return False
+        user.set_password(pw)
+        user.save()
+        ak_create_event("jit_password_migrated", source=source, username=user.username)
+        return True
+
+  - model: authentik_stages_prompt.prompt
+    id: prompt-jit-password
+    identifiers: { name: homelab-jit-password }
+    attrs:
+      field_key: jit_password
+      label: Password
+      type: password
+      required: true
+      placeholder: The same one you use in Jellyfin or Audiobookshelf
+      order: 0
+  - model: authentik_stages_prompt.promptstage
+    id: stage-jit
+    identifiers: { name: homelab-jit-password }
+    attrs:
+      fields: [!KeyOf prompt-jit-password]
+      validation_policies: [!KeyOf policy-jit]
+  - model: authentik_stages_identification.identificationstage
+    id: stage-ident
+    identifiers: { name: homelab-identification }
+    attrs:
+      user_fields: [username, email]
+      case_insensitive_matching: true
+      pretend_user_exists: true
+      show_matched_user: true
+  - model: authentik_stages_password.passwordstage
+    id: stage-password
+    identifiers: { name: homelab-password }
+    attrs:
+      backends:
+        - authentik.core.auth.InbuiltBackend
+        - authentik.core.auth.TokenBackend
+      failed_attempts_before_cancel: 5
+  - model: authentik_stages_user_login.userloginstage
+    id: stage-login
+    identifiers: { name: homelab-login }
+    attrs: { session_duration: weeks=4, remember_me_offset: seconds=0 }
+
+  - model: authentik_flows.flow
+    id: flow-auth
+    identifiers: { slug: homelab-authentication }
+    attrs:
+      name: Homelab
+      title: Sign in with your Jellyfin account
+      designation: authentication
+      authentication: none
+  - model: authentik_flows.flowstagebinding
+    identifiers: { target: !KeyOf flow-auth, stage: !KeyOf stage-ident, order: 10 }
+  - model: authentik_flows.flowstagebinding
+    id: bind-jit
+    identifiers: { target: !KeyOf flow-auth, stage: !KeyOf stage-jit, order: 20 }
+    attrs: { evaluate_on_plan: false, re_evaluate_policies: true }
+  - model: authentik_policies.policybinding
+    identifiers: { target: !KeyOf bind-jit, policy: !KeyOf policy-no-password, order: 0 }
+  - model: authentik_flows.flowstagebinding
+    id: bind-password
+    identifiers: { target: !KeyOf flow-auth, stage: !KeyOf stage-password, order: 30 }
+    attrs: { evaluate_on_plan: false, re_evaluate_policies: true }
+  - model: authentik_policies.policybinding
+    identifiers: { target: !KeyOf bind-password, policy: !KeyOf policy-not-migrated, order: 0 }
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf flow-auth
+      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
+      order: 40
+  - model: authentik_flows.flowstagebinding
+    identifiers: { target: !KeyOf flow-auth, stage: !KeyOf stage-login, order: 100 }
+
+  # ── OIDC provider for Cloudflare Access ───────────────────────────────
+  - model: authentik_providers_oauth2.scopemapping
+    id: mapping-email
+    identifiers: { name: homelab-email }
+    attrs:
+      scope_name: email
+      description: Email (synthetic if the user has none)
+      expression: |
+        email = request.user.email or f"{request.user.username}@sso.example.com"
+        return {"email": email, "email_verified": True}
+  - model: authentik_providers_oauth2.oauth2provider
+    id: provider-cf
+    identifiers: { name: cloudflare-access }
+    attrs:
+      client_type: confidential
+      client_id: cloudflare-access
+      grant_types: [authorization_code, refresh_token]
+      authentication_flow: !KeyOf flow-auth
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      redirect_uris:
+        - matching_mode: strict
+          url: https://example.cloudflareaccess.com/cdn-cgi/access/callback
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, "authentik Self-signed Certificate"]]
+      sub_mode: hashed_user_id
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !KeyOf mapping-email
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+  - model: authentik_core.application
+    id: app-cf
+    identifiers: { slug: cloudflare-access }
+    attrs:
+      name: Cloudflare Access
+      provider: !KeyOf provider-cf
+      policy_engine_mode: any
+  - model: authentik_policies.policybinding
+    identifiers: { target: !KeyOf app-cf, group: !KeyOf group-admins, order: 0 }
+  - model: authentik_policies.policybinding
+    identifiers: { target: !KeyOf app-cf, group: !KeyOf group-family, order: 1 }
+
+  # ── Audiobookshelf (native OIDC; local login stays enabled as a fallback) ──
+  - model: authentik_providers_oauth2.scopemapping
+    id: mapping-profile-abs
+    identifiers: { name: homelab-profile-abs }
+    attrs:
+      scope_name: profile
+      description: Profile with preferred_username = Audiobookshelf user
+      expression: |
+        abs = (request.user.attributes or {}).get("abs_username")
+        return {
+            "name": request.user.name,
+            "preferred_username": abs or request.user.username,
+            "nickname": abs or request.user.username,
+            "groups": [g.name for g in request.user.ak_groups.all()],
+        }
+  - model: authentik_providers_oauth2.oauth2provider
+    id: provider-abs
+    identifiers: { name: audiobookshelf }
+    attrs:
+      client_type: confidential
+      client_id: audiobookshelf
+      grant_types: [authorization_code, refresh_token]
+      authentication_flow: !KeyOf flow-auth
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      redirect_uris:
+        - { matching_mode: strict, url: "https://audiobookshelf.example.com/audiobookshelf/auth/openid/callback" }
+        - { matching_mode: strict, url: "https://audiobookshelf.example.com/audiobookshelf/auth/openid/mobile-redirect" }
+        - { matching_mode: strict, url: "audiobookshelf://oauth" }
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, "authentik Self-signed Certificate"]]
+      sub_mode: hashed_user_id
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !KeyOf mapping-email
+        - !KeyOf mapping-profile-abs
+  - model: authentik_core.application
+    id: app-abs
+    identifiers: { slug: audiobookshelf }
+    attrs:
+      name: Audiobookshelf
+      provider: !KeyOf provider-abs
+      meta_launch_url: https://audiobookshelf.example.com/
+      policy_engine_mode: any
+  - model: authentik_policies.policybinding
+    identifiers: { target: !KeyOf app-abs, group: !KeyOf group-admins, order: 0 }
+  - model: authentik_policies.policybinding
+    identifiers: { target: !KeyOf app-abs, group: !KeyOf group-family, order: 1 }
+
+  # ── Jellyfin (SSO plugin; local login and permissions untouched) ─────
+  - model: authentik_providers_oauth2.scopemapping
+    id: mapping-profile-jellyfin
+    identifiers: { name: homelab-profile-jellyfin }
+    attrs:
+      scope_name: profile
+      description: Profile with preferred_username = Jellyfin user
+      expression: |
+        jf = (request.user.attributes or {}).get("jellyfin_username")
+        return {
+            "name": request.user.name,
+            "preferred_username": jf or request.user.username,
+            "groups": [g.name for g in request.user.ak_groups.all()],
+        }
+  - model: authentik_policies_expression.expressionpolicy
+    id: policy-has-jellyfin
+    identifiers: { name: homelab-has-jellyfin-account }
+    attrs:
+      expression: |
+        # Only users that already have a Jellyfin account: otherwise the plugin would create a new one.
+        return bool((request.user.attributes or {}).get("jellyfin_username"))
+  - model: authentik_providers_oauth2.oauth2provider
+    id: provider-jellyfin
+    identifiers: { name: jellyfin }
+    attrs:
+      client_type: confidential
+      client_id: jellyfin
+      grant_types: [authorization_code, refresh_token]
+      authentication_flow: !KeyOf flow-auth
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      redirect_uris:
+        - { matching_mode: strict, url: "https://jellyfin.example.com/sso/OID/redirect/authentik" }
+        - { matching_mode: strict, url: "https://jellyfin.example.com/sso/OID/r/authentik" }
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, "authentik Self-signed Certificate"]]
+      sub_mode: hashed_user_id
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !KeyOf mapping-email
+        - !KeyOf mapping-profile-jellyfin
+  - model: authentik_core.application
+    id: app-jellyfin
+    identifiers: { slug: jellyfin }
+    attrs:
+      name: Jellyfin
+      provider: !KeyOf provider-jellyfin
+      meta_launch_url: https://jellyfin.example.com/
+      policy_engine_mode: all
+  - model: authentik_policies.policybinding
+    identifiers: { target: !KeyOf app-jellyfin, policy: !KeyOf policy-has-jellyfin, order: 0 }
+
+  # ── Password change with sync to Jellyfin and ABS ───────────────────────────
+  # Before saving in authentik, push the new password to the local logins of
+  # Jellyfin and ABS (the ones the apps use and the ones left if authentik is down).
+  # If either fails nothing is changed: a visible error beats diverging passwords.
+  - model: authentik_policies_password.passwordpolicy
+    id: policy-pw-length
+    identifiers: { name: homelab-password-minimum }
+    attrs:
+      password_field: password
+      length_min: 8
+      amount_uppercase: 0
+      amount_lowercase: 0
+      amount_digits: 0
+      amount_symbols: 0
+      error_message: The password must be at least 8 characters long.
+      check_static_rules: true
+      check_have_i_been_pwned: false
+      check_zxcvbn: false
+  - model: authentik_policies_expression.expressionpolicy
+    id: policy-pw-sync
+    identifiers: { name: homelab-password-sync-jellyfin-abs }
+    attrs:
+      expression: |
+        import os
+        pw = request.context.get("prompt_data", {}).get("password")
+        user = request.user
+        attrs = user.attributes or {}
+        if not pw:
+            return False
+        JF, ABS = "http://192.0.2.10:8096", "http://192.0.2.10:13378"
+        jf_key, abs_key = os.environ.get("HOMELAB_JF_API_KEY"), os.environ.get("HOMELAB_ABS_API_KEY")
+        errors, done = [], []
+        jf = attrs.get("jellyfin_username")
+        if jf:
+            try:
+                if not jf_key:
+                    raise ValueError("no API key")
+                h = {"X-Emby-Token": jf_key}
+                users = requests.get(f"{JF}/Users", headers=h, timeout=8).json()
+                u = next((x for x in users if x["Name"].lower() == jf.lower()), None)
+                if not u:
+                    raise ValueError("user not found")
+                r = requests.post(f"{JF}/Users/{u['Id']}/Password", json={"NewPw": pw}, headers=h, timeout=8)
+                if r.status_code not in (200, 204):
+                    raise ValueError(f"HTTP {r.status_code}")
+                done.append("jellyfin")
+            except Exception as e:
+                errors.append(f"jellyfin: {e}")
+        ab = attrs.get("abs_username")
+        if ab and not errors:
+            try:
+                if not abs_key:
+                    raise ValueError("no API key")
+                h = {"Authorization": f"Bearer {abs_key}"}
+                users = requests.get(f"{ABS}/api/users", headers=h, timeout=8).json().get("users", [])
+                u = next((x for x in users if x["username"] == ab), None)
+                if not u:
+                    raise ValueError("user not found")
+                r = requests.patch(f"{ABS}/api/users/{u['id']}", json={"password": pw}, headers=h, timeout=8)
+                if r.status_code not in (200, 204):
+                    raise ValueError(f"HTTP {r.status_code}")
+                done.append("audiobookshelf")
+            except Exception as e:
+                errors.append(f"audiobookshelf: {e}")
+        ak_create_event("homelab_password_sync", username=user.username, synced=done, errors=errors)
+        if errors:
+            raise Exception("Password not changed: could not update " + ", ".join(e.split(":")[0] for e in errors) + ". Try again later.")
+        return True
+  - model: authentik_stages_prompt.promptstage
+    id: stage-pw-change
+    identifiers: { name: homelab-password-change-prompt }
+    attrs:
+      fields:
+        - !Find [authentik_stages_prompt.prompt, [name, default-password-change-field-password]]
+        - !Find [authentik_stages_prompt.prompt, [name, default-password-change-field-password-repeat]]
+      validation_policies:
+        - !KeyOf policy-pw-length
+        - !KeyOf policy-pw-sync
+  - model: authentik_flows.flow
+    id: flow-pw-change
+    identifiers: { slug: homelab-password-change }
+    attrs:
+      name: Change password
+      title: Change your password (also in Jellyfin and Audiobookshelf)
+      designation: stage_configuration
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    identifiers: { target: !KeyOf flow-pw-change, stage: !KeyOf stage-pw-change, order: 0 }
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf flow-pw-change
+      stage: !Find [authentik_stages_user_write.userwritestage, [name, default-password-change-write]]
+      order: 10
+  - model: authentik_stages_password.passwordstage
+    identifiers: { name: homelab-password }
+    attrs:
+      configure_flow: !KeyOf flow-pw-change

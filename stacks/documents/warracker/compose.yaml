@@ -1,0 +1,47 @@
+---
+services:
+  app:
+    image: ghcr.io/sassanix/warracker/main:${WARRACKER_APP_VERSION:-latest}
+    container_name: warracker_app
+    networks:
+      - warracker
+      - paperless
+    ports:
+      - "8005:80"
+    volumes:
+      - /srv/data/appdata/warracker/app/uploads:/data/uploads
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: always
+
+  db:
+    image: postgres:${WARRACKER_DB_VERSION:-15-alpine}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    env_file:
+      - .env
+    restart: always
+    hostname: warracker-db
+    container_name: warracker_db
+    networks:
+      - warracker
+      - db_management
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+networks:
+  paperless:
+    external: true
+  db_management:
+    external: true
+  warracker:
+
+# DB data migrated from bind mount to named volume on 2026-11-12 (original kept at /srv/data/appdata/warracker/db/data)
+volumes:
+  db-data:

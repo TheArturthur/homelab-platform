@@ -1,0 +1,28 @@
+services:
+  gameyfin:
+    profiles:
+      - disabled
+    image: ghcr.io/gameyfin/gameyfin:${GAMEYFIN_VERSION:-2}
+    container_name: gameyfin
+    restart: always
+    environment:
+      # Generate a new APP_KEY using the command `openssl rand -base64 32` or similar.
+      APP_KEY: ${APP_KEY}
+      # (optional) Set the URL of your Gameyfin instance if you are using a reverse proxy.
+      #APP_URL: https://games.example.com # Change this to your actual URL if needed
+
+      # (optional) Set the user and group ID to run Gameyfin with a specific user.
+      PUID: 1026 # Change this to your user ID if needed
+      PGID: 100 # Change this to your group ID if needed
+    volumes:
+      - /srv/data/appdata/gameyfin/db:/opt/gameyfin/db
+      - /srv/data/appdata/gameyfin/data:/opt/gameyfin/data
+      - /srv/data/appdata/gameyfin/logs:/opt/gameyfin/logs
+      - /mnt/media/Games:/Games
+    ports:
+      - "8097:8080"
+      # If you plan to use the included torrent plugin, uncomment the following lines (optional):
+      # - "6969:6969"
+      # - "6881:6881"
+    labels:
+      - "diun.enable=true"

@@ -1,0 +1,4 @@
+# gitleaks: default ruleset. Secrets never live in git in plaintext; they are stored
+# encrypted with SOPS (see .gitignore and infra/scripts/secrets.sh).
+[extend]
+useDefault = true

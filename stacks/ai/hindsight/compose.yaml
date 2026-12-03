@@ -1,0 +1,63 @@
+# Hindsight: shared agent memory (retain / recall / reflect over MCP).
+# Upstream: github.com/vectorize-io/hindsight (MIT), based on its external-pg
+# and local-llm compose examples. LLM = the existing Ollama container
+# (OpenAI-compatible endpoint), so nothing leaves the server.
+# Ports bind to 127.0.0.1 only: the API has no auth of its own.
+name: hindsight
+
+services:
+  db:
+    image: pgvector/pgvector:${HINDSIGHT_DB_IMAGE_TAG:-0.8.1-pg18}
+    container_name: hindsight-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${HINDSIGHT_DB_USER:-hindsight_user}
+      POSTGRES_PASSWORD: ${HINDSIGHT_DB_PASSWORD:?set HINDSIGHT_DB_PASSWORD in .env}
+      POSTGRES_DB: ${HINDSIGHT_DB_NAME:-hindsight_db}
+      # Page checksums: RAM-corrupted pages fail loudly instead of being served.
+      POSTGRES_INITDB_ARGS: --data-checksums
+    volumes:
+      - pg_data:/var/lib/postgresql
+    networks:
+      - hindsight
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: images.hindsight.ai/hindsight:${HINDSIGHT_VERSION:-1.2.3}
+    container_name: hindsight-app
+    restart: always
+    stop_grace_period: 75s
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8888:8888"   # API + MCP (/mcp/{bank_id}/)
+      - "127.0.0.1:9999:9999"   # control plane UI
+    environment:
+      HINDSIGHT_API_DATABASE_URL: postgresql://${HINDSIGHT_DB_USER:-hindsight_user}:${HINDSIGHT_DB_PASSWORD}@db:5432/${HINDSIGHT_DB_NAME:-hindsight_db}
+      HINDSIGHT_API_LLM_PROVIDER: openai
+      HINDSIGHT_API_LLM_BASE_URL: http://ollama:11434/v1
+      HINDSIGHT_API_LLM_API_KEY: not-needed
+      HINDSIGHT_API_LLM_MODEL: ${HINDSIGHT_LLM_MODEL:-qwen2.5:7b}
+      # First boot downloads and loads the local embedding + reranker models;
+      # on 4 CPUs that took longer than the 300s default (2026-12-02).
+      HINDSIGHT_API_MODEL_INIT_TIMEOUT: "1200"
+    volumes:
+      - app_data:/home/hindsight
+    networks:
+      - hindsight
+      - ai
+
+networks:
+  hindsight:
+  ai:
+    name: ai_default
+    external: true
+
+volumes:
+  pg_data:
+  app_data:

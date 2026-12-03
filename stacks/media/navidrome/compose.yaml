@@ -1,0 +1,14 @@
+services:
+  navidrome:
+    image: navidrome/navidrome:${NAVIDROME_VERSION:-0.64.2}
+    user: 1026:100 # must own the data folder and be able to read music folder(s). See Permissions below
+    ports:
+      - "4533:4533"
+    restart: unless-stopped
+    environment:
+      # Optional: put your config options customization here. Examples:
+      ND_LOGLEVEL: info
+    volumes:
+      - "/srv/data/appdata/navidrome/data:/data"
+      - "/mnt/media/Music:/music:ro"
+

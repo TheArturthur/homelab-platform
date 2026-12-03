@@ -1,0 +1,26 @@
+# docker-compose.yml
+services:
+  convertx: 
+    profiles:
+      - disabled
+    image: ghcr.io/c4illin/convertx
+    container_name: convertx
+    restart: always
+    ports:
+      - "3002:3000"
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+      HTTP_ALLOWED: true
+      ACCOUNT_REGISTRATION: true
+      ALLOW_UNAUTHENTICATED: false
+      AUTO_DELETE_EVERY_N_HOURS: 24
+      #WEBROOT: 
+      #FFMPEG_ARGS: 
+      HIDE_HISTORY: false 
+    volumes:
+      - /srv/data/appdata/convertx/data:/app/data
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=ConvertX
+      - homepage.icon=https://raw.githubusercontent.com/C4illin/ConvertX/refs/heads/main/public/favicon.ico
+      - homepage.href=https://file-converter.example.com

@@ -1,0 +1,51 @@
+# Linux noise
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+.nfs*
+
+# Application data: never in git
+appdata/
+!appdata/**/config/
+
+# Plain-text environment files of the stacks (credentials / tokens).
+# Only the SOPS-encrypted *.env.sops versions are committed.
+# These generic patterns do not depend on the path layout.
+stacks/**/.env
+stacks/**/*.env
+
+# Not named *.env, so the patterns above miss it
+stacks/finance/firefly-iii/bot_environment
+
+# Plain-text secrets directory contents; encrypted *.sops files are committed
+/data/*
+!/data/secrets/
+/data/secrets/**
+!/data/secrets/**/
+!/data/secrets/**/*.sops
+data/secrets/**/*.env
+data/secrets/**/*.json
+
+# Core dumps, Python caches, logs and local migration copies
+/core
+core.[0-9]*
+__pycache__/
+infra/logs/
+stacks/_backup_*/
+
+# Old Tailscale sidecar state (keys; tailscale serve is used now)
+stacks/**/ts/state/
+
+# Databases and keys that never go in the repo
+stacks/finance/firefly-iii/.db_bck/
+stacks/finance/firefly-iii/sessions/
+ssl/*.key
+ssl/cert.pem
+backups/**/containers-inspect.json
+
+# Local version-pin backups
+*.bak-pin-*
+
+# Editor folders
+.obsidian/

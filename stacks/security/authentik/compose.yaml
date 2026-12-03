@@ -1,0 +1,90 @@
+---
+name: authentik
+
+services:
+  db:
+    container_name: authentik-db
+    hostname: postgresql
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${PG_DB:-authentik}
+      POSTGRES_PASSWORD: ${PG_PASS}
+      POSTGRES_USER: ${PG_USER:-authentik}
+    healthcheck:
+      interval: 30s
+      retries: 5
+      start_period: 20s
+      test:
+        - CMD-SHELL
+        - pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}
+      timeout: 5s
+    image: docker.io/library/postgres:${AUTHENTIK_DB_VERSION:-16-alpine}
+    restart: always
+    volumes:
+      - authentik-db:/var/lib/postgresql/data
+    networks:
+      - db_management
+      - authentik-net
+
+  server:
+    container_name: authentik-server
+    command: server
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: postgresql
+      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:-authentik}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
+      AUTHENTIK_POSTGRESQL__USER: ${PG_USER:-authentik}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.8.3}
+    ports:
+      - ${COMPOSE_PORT_HTTP:-9000}:9000
+      - ${COMPOSE_PORT_HTTPS:-9443}:9443
+    restart: always
+    shm_size: 512mb
+    volumes:
+      - /srv/data/appdata/authentik/data:/data
+      - /srv/data/appdata/authentik/custom-templates:/templates
+    networks:
+      - authentik-net
+
+  worker:
+    container_name: authentik-worker
+    command: worker
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: postgresql
+      AUTHENTIK_POSTGRESQL__NAME: ${PG_DB:-authentik}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
+      AUTHENTIK_POSTGRESQL__USER: ${PG_USER:-authentik}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+    image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.8.3}
+    restart: unless-stopped
+    shm_size: 512mb
+    user: root
+    volumes:
+      - /srv/data/appdata/authentik/data:/data
+      - /srv/data/appdata/authentik/certs:/certs
+      - ./blueprints:/blueprints/custom:ro
+      - /srv/data/appdata/authentik/custom-templates:/templates
+    networks:
+      - authentik-net
+
+networks:
+  authentik-net:
+    name: authentik_network
+  db_management:
+    external: true
+
+volumes:
+  authentik-db:
+    driver: local

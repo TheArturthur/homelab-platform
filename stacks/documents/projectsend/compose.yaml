@@ -1,0 +1,38 @@
+---
+services:
+  app:
+    image: lscr.io/linuxserver/projectsend:version-r2029
+    container_name: projectsend
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=UTC
+    volumes:
+      - /srv/data/appdata/projectsend/app/config:/config
+      - /srv/data/appdata/projectsend/app/data:/data
+    ports:
+      - 83:80
+    restart: always
+    depends_on:
+      - db
+    networks:
+      - projectsend
+
+  db:
+    image: mariadb:${PROJECTSEND_DB_VERSION:-latest}
+    container_name: projectsend-db
+    hostname: projectsend-db
+    restart: always
+    environment:
+      MYSQL_DATABASE: projectsend
+      MYSQL_USER: projectsend
+      MYSQL_PASSWORD: ${PROJECTSEND_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${PROJECTSEND_DB_ROOT_PASSWORD}
+    networks:
+      - projectsend
+      - db_management
+
+networks:
+  projectsend:
+  db_management:
+    external: true

@@ -1,0 +1,29 @@
+---
+name: homebox
+
+services:
+  homebox:
+    image: ghcr.io/sysadminsmedia/homebox:${HOMEBOX_VERSION:-latest-rootless}
+    container_name: homebox
+    user: 65532:65532
+    restart: always
+    environment:
+      - TZ=UTC
+      - HBOX_LOG_LEVEL=info
+      - HBOX_LOG_FORMAT=json
+      - HBOX_WEB_MAX_UPLOAD_SIZE=10
+      # Please consider allowing analytics to help us improve Homebox (basic computer information, no personal data)
+      - HBOX_OPTIONS_ALLOW_ANALYTICS=true
+      # Use a strong random string for the pepper in production, it will be used to hash API keys and make them more secure
+      - HBOX_AUTH_API_KEY_PEPPER=${HBOX_AUTH_API_KEY_PEPPER}
+    volumes:
+      - /srv/data/appdata/homebox/data:/data/
+    ports:
+      - 7745:7745
+    healthcheck:
+      test: ["CMD", "pgrep", "-f", "api"] # Check if ${SERVICE} process is running
+      interval: 1m # How often to perform the check
+      timeout: 10s # Time to wait for the check to succeed
+      retries: 3 # Number of retries before marking as unhealthy
+      start_period: 30s # Time to wait before starting health checks
+

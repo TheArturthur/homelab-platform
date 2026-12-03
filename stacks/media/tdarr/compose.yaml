@@ -1,0 +1,45 @@
+---
+name: tdarr
+
+services:
+  tdarr:
+    container_name: tdarr
+    image: ghcr.io/haveagitgat/tdarr:${TDARR_VERSION:-2.87.01}
+    restart: always
+    network_mode: bridge
+    ports:
+      - 8265:8265 # webUI port
+      - 8266:8266 # server port
+    environment:
+      TZ: UTC
+      PUID: 1026
+      PGID: 100
+      serverIP: 0.0.0.0
+      serverPort: 8266
+      webUIPort: 8265
+      internalNode: true
+      inContainer: true
+      ffmpegVersion: 6
+      nodeName: Homeserver
+      NVIDIA_DRIVER_CAPABILITIES: all
+      NVIDIA_VISIBLE_DEVICES: all
+      enableDockerAutoUpdater: true
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    volumes:
+      - /srv/data/appdata/tdarr/server:/app/server
+      - /srv/data/appdata/tdarr/configs:/app/configs
+      - /srv/data/appdata/tdarr/logs:/app/logs
+      - /srv/data/appdata/tdarr/transcode-cache:/temp
+      - /mnt/media:/media
+    devices:
+      - /dev/dri:/dev/dri
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Tdarr
+      - homepage.icon=tdarr.png

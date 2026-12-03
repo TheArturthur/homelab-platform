@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the restic restore test monthly
+
+[Timer]
+# First Sunday of every month at 11:00, well away from the 03:15 nightly backup.
+OnCalendar=Sun *-*-01..07 11:00:00
+Persistent=true
+RandomizedDelaySec=30m
+
+[Install]
+WantedBy=timers.target

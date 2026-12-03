@@ -1,0 +1,25 @@
+networks:
+  media-services:
+    external: true
+    name: "media-services"
+
+services:
+  wizarr:
+    profiles:
+      - disabled
+    container_name: wizarr
+    image: ghcr.io/wizarrrr/wizarr:${WIZARR_VERSION:-v2026.9.1}
+    restart: unless-stopped
+    extra_hosts:
+      - "homeserver:host-gateway"
+    ports:
+      - 5690:5690
+    environment:
+      - TZ=UTC
+    volumes:
+      - /srv/data/appdata/wizarr/database:/data/database
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Wizarr
+      - homepage.icon=wizarr.svg
+      - homepage.href=https://wizarr.example.com

@@ -1,0 +1,19 @@
+name: diun
+
+services:
+  diun:
+    image: crazymax/diun:${DIUN_VERSION:-latest}
+    container_name: diun
+    command: serve
+    ports:
+      - 9091:9091
+    volumes:
+      - "/srv/data/appdata/diun/app/data:/data"
+      - "/srv/data/appdata/diun/app/config/diun.yml:/diun.yml:ro"
+      - "/var/run/docker.sock:/var/run/docker.sock"
+      - "/run/containerd/containerd.sock:/run/containerd/containerd.sock"
+    environment:
+      - "TZ=UTC"
+      - "LOG_LEVEL=info"
+      - "LOG_JSON=false"
+    restart: always

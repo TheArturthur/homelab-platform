@@ -1,0 +1,36 @@
+---
+name: ai
+
+services:
+  ollama:
+    container_name: ollama
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    restart: always
+    ports:
+      - 11435:11434
+    environment:
+      - OLLAMA_CONTEXT_LENGTH=32768
+    volumes:
+      - ollama:/root/.ollama
+      - /mnt/services/ai/ollama-models:/root/.ollama/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  web-ui:
+    container_name: ollama_ui
+    image: ghcr.io/open-webui/open-webui:main
+    restart: always
+    depends_on:
+      - ollama
+    ports:
+      - "3004:8080"
+    volumes:
+      - /srv/data/appdata/ollama/web-ui/data:/app/backend/data
+
+volumes:
+  ollama:

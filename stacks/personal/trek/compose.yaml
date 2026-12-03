@@ -1,0 +1,19 @@
+---
+services:
+  app:
+    image: mauriceboe/trek:${TREK_APP_VERSION:-5.1.4}
+    container_name: trek
+    ports:
+      - "3006:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      # - OIDC_ISSUER=https://auth.example.com
+      # - OIDC_CLIENT_ID=trek
+      # - OIDC_CLIENT_SECRET=supersecret
+      # - OIDC_DISPLAY_NAME="SSO"
+      # - OIDC_ONLY=true          # disable password auth entirely
+    volumes:
+      - /srv/data/appdata/trek/data:/app/data
+      - /srv/data/appdata/trek/uploads:/app/uploads
+    restart: always

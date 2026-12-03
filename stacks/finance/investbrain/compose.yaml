@@ -1,0 +1,70 @@
+---
+name: investbrain
+
+networks:
+  investbrain-network:
+    driver: bridge
+  db_management:
+    external: true
+
+services:
+  app:
+    image: investbrainapp/investbrain:1.3.0
+    container_name: investbrain-app
+    restart: always
+    tty: true
+    ports:
+      - 8002:80
+    environment: # You can either use these properties OR an .env file. Do not use both!
+      APP_URL: "http://localhost:8000"
+      DB_CONNECTION: pgsql
+      DB_HOST: investbrain-pgsql
+      DB_PORT: 5432
+      DB_DATABASE: investbrain
+      DB_USERNAME: investbrain
+      DB_PASSWORD: "${DB_PASSWORD}"
+      SESSION_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      REDIS_HOST: investbrain-redis
+    volumes:
+      - /srv/data/appdata/investbrain/app/storage:/var/app/storage:delegated # ...or you can use a path on host
+    depends_on:
+      - pgsql
+      - redis
+    networks:
+      - investbrain-network
+
+  redis:
+    image: redis:${INVESTBRAIN_REDIS_VERSION:-alpine}
+    container_name: investbrain-redis
+    restart: unless-stopped
+    tty: true
+    command:
+      - --loglevel warning
+    volumes:
+      - redis-data:/data
+    networks:
+      - investbrain-network
+
+  pgsql:
+    image: postgres:${INVESTBRAIN_PGSQL_VERSION:-15-alpine}
+    container_name: investbrain-pgsql
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-investbrain}
+      POSTGRES_USER: ${DB_USERNAME:-investbrain}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-investbrain}
+    command: postgres -c log_min_messages=error
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - investbrain-network
+      - db_management
+
+# DB data migrated from bind mount to named volume on 2026-11-12 (original kept at /srv/data/appdata/investbrain/{db,redis}/data)
+volumes:
+  db-data:
+  redis-data:

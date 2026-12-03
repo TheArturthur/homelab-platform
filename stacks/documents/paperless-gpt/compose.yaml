@@ -1,0 +1,67 @@
+---
+# Classifies new documents with the local model.
+# Paperless hands it each new document through a workflow ("AI: classify new documents": tag ai-pending
+# plus permissions for the paperless-gpt user). It sets title, tags and date; whatever Paperless' own
+# auto-classifier already chose (correspondent, type, folder) is respected. The document stays in the
+# INBOX for review.
+name: paperless-gpt
+
+networks:
+  paperless:
+    external: true
+    name: paperless
+
+services:
+  paperless-gpt:
+    container_name: paperless-gpt
+    image: icereed/paperless-gpt:${PAPERLESS_GPT_VERSION}
+    restart: always
+    networks:
+      - paperless
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      # Host only: the manual-review UI never leaves the machine.
+      - 127.0.0.1:8012:8080
+    environment:
+      PAPERLESS_BASE_URL: http://paperless:8000
+      PAPERLESS_PUBLIC_URL: https://paperless.example.com
+      PAPERLESS_API_TOKEN: ${PAPERLESS_API_TOKEN}
+      MANUAL_TAG: ai-manual
+      AUTO_TAG: ai-pending
+      AUTO_TAG_COMPLETE: ai-classified
+      FAIL_TAG: ai-error
+      AUTO_TAG_MAX_RETRIES: "3"
+      LLM_PROVIDER: ollama
+      LLM_MODEL: qwen2.5:7b
+      OLLAMA_HOST: http://host.docker.internal:11435
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_TIMEOUT_SECONDS: "300"
+      OLLAMA_KEEP_ALIVE: 5m
+      LLM_LANGUAGE: English
+      LLM_TEMPERATURE: "0.2"
+      TOKEN_LIMIT: "3000"
+      SUGGESTION_WORKERS: "1"
+      AUTO_GENERATE_TITLE: "true"
+      AUTO_GENERATE_TAGS: "true"
+      AUTO_GENERATE_CORRESPONDENTS: "true"
+      AUTO_GENERATE_DOCUMENT_TYPE: "true"
+      AUTO_GENERATE_CREATED_DATE: "true"
+      PRESERVE_EXISTING_METADATA: "false"
+      CREATE_NEW_TAGS: "false"
+      # Paperless already does the OCR: AI-based OCR is not used here.
+      OCR_PROVIDER: llm
+      VISION_LLM_PROVIDER: ollama
+      VISION_LLM_MODEL: qwen2.5vl:7b
+      AUTO_OCR_TAG: ai-ocr-skip
+      PDF_UPLOAD: "false"
+      LOG_LEVEL: info
+    volumes:
+      - /srv/data/appdata/paperless-gpt/prompts:/app/prompts
+      - /srv/data/appdata/paperless-gpt/config:/app/config
+      # Change history: what the model did can be undone from the UI.
+      - /srv/data/appdata/paperless-gpt/db:/app/db
+    labels:
+      - homepage.group=Homeserver Docker Containers
+      - homepage.name=Paperless GPT
+      - homepage.icon=paperless.svg
